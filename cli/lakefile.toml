@@ -1,0 +1,26 @@
+name = "RightNestedParsingCli"
+version = "0.1.0"
+defaultTargets = ["ProfileSpec", "right-nested-parsing-cli", "right-nested-parsing-cli-tests"]
+
+[leanOptions]
+autoImplicit = false
+
+[[require]]
+name = "RightNestedParsing"
+path = "../lean"
+
+[[require]]
+name = "neco-lean"
+git = "https://github.com/barineco/neco-lean.git"
+rev = "v0.1.0"
+
+[[lean_lib]]
+name = "ProfileSpec"
+
+[[lean_exe]]
+name = "right-nested-parsing-cli"
+root = "Main"
+
+[[lean_exe]]
+name = "right-nested-parsing-cli-tests"
+root = "Tests"

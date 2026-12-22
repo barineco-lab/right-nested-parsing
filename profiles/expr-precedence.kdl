@@ -1,0 +1,68 @@
+profile "expr.precedence" {
+  revision "0.1.0"
+  whitespace "skip"
+
+  delimiters {
+    pair "brace" {
+      open "{"
+      close "}"
+    }
+    pair "paren" {
+      open "("
+      close ")"
+    }
+  }
+
+  tokens {
+    token-rule "ident" {
+      head {
+        byte-range "lower" "a" "z"
+      }
+      tail {
+        byte-range "lower" "a" "z"
+        byte-range "digit" "0" "9"
+      }
+    }
+    literal "plus" "+"
+    literal "star" "*"
+  }
+
+  layers {
+    layer "term" {
+      rule {
+        alt {
+          token "tokens#ident"
+        }
+      }
+    }
+    layer "mul" {
+      produced "layers#term"
+      rule {
+        alt {
+          ref "layers#term"
+        }
+        alt {
+          seq "layers#mul" "tokens#star" "layers#term"
+        }
+      }
+      fold "left" "mul" "*"
+    }
+    layer "add" {
+      produced "layers#mul"
+      rule {
+        alt {
+          ref "layers#mul"
+        }
+        alt {
+          seq "layers#add" "tokens#plus" "layers#mul"
+        }
+      }
+      fold "left" "add" "+"
+    }
+  }
+
+  signature "expr.precedence.parser" {
+    assumption "https://github.com/barineco-lab/right-nested-parsing#0.1.0"
+    output "ast.expr"
+  }
+}

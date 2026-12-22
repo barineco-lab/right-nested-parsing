@@ -1,0 +1,21 @@
+profile "markdown.shared-flat" {
+  revision "0.1.0"
+
+  markdown {
+    emphasis "*"
+    inline-code "`"
+    fence "`" "3"
+    heading "#"
+    stages {
+      stage "em" {
+        take "1"
+      }
+    }
+    orphan-policy "recover-literal"
+  }
+
+  signature "markdown.anchored.parser" {
+    assumption "https://github.com/barineco-lab/right-nested-parsing#0.1.0"
+    output "ast.markdown"
+  }
+}

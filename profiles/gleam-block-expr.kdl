@@ -1,0 +1,59 @@
+profile "gleam.block-expr" {
+  revision "0.1.0"
+
+  delimiters {
+    pair "brace" {
+      open "{"
+      close "}"
+    }
+    pair "paren" {
+      open "("
+      close ")"
+    }
+  }
+
+  tokens {
+    byte-range "lower" "a" "z"
+    literal "plus" "+"
+    literal "pipe" "|>"
+  }
+
+  layers {
+    layer "term" {
+      rule {
+        alt {
+          token "tokens#lower"
+        }
+      }
+    }
+    layer "add" {
+      produced "layers#term"
+      rule {
+        alt {
+          ref "layers#term"
+        }
+        alt {
+          seq "layers#add" "tokens#plus" "layers#term"
+        }
+      }
+      fold "left" "add" "+"
+    }
+    layer "pipe" {
+      produced "layers#term"
+      rule {
+        alt {
+          ref "layers#term"
+        }
+        alt {
+          seq "layers#pipe" "tokens#pipe" "layers#term"
+        }
+      }
+      fold "left" "pipe" "|>"
+    }
+  }
+
+  signature "gleam.expression.parser" {
+    assumption "https://github.com/barineco-lab/right-nested-parsing#0.1.0"
+    output "ast.expr"
+  }
+}

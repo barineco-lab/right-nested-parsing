@@ -1,0 +1,36 @@
+name: Lean 4 Verification and Axiom Audit
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lean-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan and Lean toolchain
+        run: |
+          curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build zero-dependency Lean 4 proof package and run axiom audit
+        working-directory: lean
+        run: |
+          lake build
+          lake exe right-nested-parsing-audit
+      - name: Build and test declarative profile specification CLI
+        working-directory: cli
+        run: |
+          lake build
+          lake exe right-nested-parsing-cli-tests
+          lake exe right-nested-parsing-cli check ../profiles/gleam-fn.kdl
+          lake exe right-nested-parsing-cli check ../profiles/rust-fn.kdl
+          lake exe right-nested-parsing-cli check ../profiles/markdown.kdl
+          lake exe right-nested-parsing-cli mutate-check ../profiles/gleam-fn.kdl
+          lake exe right-nested-parsing-cli mutate-check ../profiles/markdown.kdl

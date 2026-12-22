@@ -1,0 +1,129 @@
+profile "gleam.fn" {
+  revision "0.1.0"
+  whitespace "skip"
+
+  delimiters {
+    pair "brace" {
+      open "{"
+      close "}"
+    }
+    pair "paren" {
+      open "("
+      close ")"
+    }
+  }
+
+  tokens {
+    literal "kw_pub" "pub"
+    literal "kw_fn" "fn"
+    literal "colon" ":"
+    literal "arrow" "->"
+    literal "plus" "+"
+    literal "star" "*"
+    literal "pipe" "|>"
+    token-rule "ident" {
+      head {
+        byte-range "lower" "a" "z"
+      }
+      tail {
+        byte-range "lower" "a" "z"
+        byte-range "digit" "0" "9"
+        literal "under" "_"
+      }
+    }
+    token-rule "type_ident" {
+      head {
+        byte-range "upper" "A" "Z"
+      }
+      tail {
+        byte-range "lower" "a" "z"
+        byte-range "upper" "A" "Z"
+        byte-range "digit" "0" "9"
+      }
+    }
+  }
+
+  layers {
+    layer "term" {
+      rule {
+        alt {
+          token "tokens#ident"
+        }
+      }
+    }
+    layer "mul" {
+      produced "layers#term"
+      rule {
+        alt {
+          ref "layers#term"
+        }
+        alt {
+          seq "layers#mul" "tokens#star" "layers#term"
+        }
+      }
+      fold "left" "mul" "*"
+    }
+    layer "add" {
+      produced "layers#mul"
+      rule {
+        alt {
+          ref "layers#mul"
+        }
+        alt {
+          seq "layers#add" "tokens#plus" "layers#mul"
+        }
+      }
+      fold "left" "add" "+"
+    }
+    layer "pipe" {
+      produced "layers#add"
+      rule {
+        alt {
+          ref "layers#add"
+        }
+        alt {
+          seq "layers#pipe" "tokens#pipe" "layers#add"
+        }
+      }
+      fold "left" "pipe" "|>"
+    }
+    layer "item" {
+      produced "layers#pipe"
+      forms {
+        form "fn_def" {
+          kw "tokens#kw_pub"
+          kw "tokens#kw_fn"
+          role "name" "tokens#ident"
+          group "delimiters#paren" {
+            role "param" "tokens#ident"
+            kw "tokens#colon"
+            role "param_type" "tokens#type_ident"
+          }
+          kw "tokens#arrow"
+          role "return_type" "tokens#type_ident"
+          group "delimiters#brace" {
+            role "body" "layers#pipe"
+          }
+        }
+        form "anon_fn" {
+          kw "tokens#kw_fn"
+          group "delimiters#paren" {
+            role "param" "tokens#ident"
+            kw "tokens#colon"
+            role "param_type" "tokens#type_ident"
+          }
+          kw "tokens#arrow"
+          role "return_type" "tokens#type_ident"
+          group "delimiters#brace" {
+            role "body" "layers#pipe"
+          }
+        }
+      }
+    }
+  }
+
+  signature "gleam.fn.parser" {
+    assumption "https://github.com/barineco-lab/right-nested-parsing#0.1.0"
+    output "ast.fn"
+  }
+}

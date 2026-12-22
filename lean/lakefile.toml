@@ -1,0 +1,15 @@
+name = "RightNestedParsing"
+version = "0.1.0"
+defaultTargets = ["RightNestedParsing", "RightNestedParsingAxioms", "right-nested-parsing-audit"]
+
+[[lean_lib]]
+name = "RightNestedParsing"
+globs = ["RightNestedParsing", "RightNestedParsing.+"]
+
+[[lean_lib]]
+name = "RightNestedParsingAxioms"
+globs = ["RightNestedParsingAxioms"]
+
+[[lean_exe]]
+name = "right-nested-parsing-audit"
+root = "AuditMain"
