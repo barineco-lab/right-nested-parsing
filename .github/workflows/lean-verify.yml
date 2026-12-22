@@ -27,10 +27,18 @@ jobs:
       - name: Build and test declarative profile specification CLI
         working-directory: cli
         run: |
+          set -euo pipefail
           lake build
           lake exe right-nested-parsing-cli-tests
-          lake exe right-nested-parsing-cli check ../profiles/gleam-fn.kdl
-          lake exe right-nested-parsing-cli check ../profiles/rust-fn.kdl
-          lake exe right-nested-parsing-cli check ../profiles/markdown.kdl
-          lake exe right-nested-parsing-cli mutate-check ../profiles/gleam-fn.kdl
-          lake exe right-nested-parsing-cli mutate-check ../profiles/markdown.kdl
+          shopt -s nullglob
+          profiles=(../profiles/*.kdl)
+          variants=(../profiles/variants/*.kdl)
+          test "${#profiles[@]}" -gt 0
+          test "${#variants[@]}" -gt 0
+          for profile in "${profiles[@]}"; do
+            lake exe right-nested-parsing-cli check "$profile"
+            lake exe right-nested-parsing-cli mutate-check "$profile"
+          done
+          for variant in "${variants[@]}"; do
+            lake exe right-nested-parsing-cli check "$variant"
+          done

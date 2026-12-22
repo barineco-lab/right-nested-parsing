@@ -47,6 +47,13 @@ private def printJson (val : NecoLean.Json.Value) : IO UInt32 :=
       IO.eprintln s!"json encode error: {reprStr err}"
       return 1
 
+private def emitCliOutcome (outcome : CliOutcome) : IO UInt32 := do
+  if let some text := outcome.stdout then
+    IO.println text
+  if let some text := outcome.stderr then
+    IO.eprintln text
+  return outcome.exitCode
+
 private def readProfileFile (path : String) : IO (Except String ValidatedProfile) := do
   match ← NecoLean.System.readBytes path with
   | .error err => pure (.error s!"read error: {formatSystemFailure err}")
@@ -112,4 +119,4 @@ def main (args : List String) : IO UInt32 := do
       | .error msg => IO.eprintln msg; return 1
       | .ok profile =>
           let report := runMutationCheck profile
-          printJson report
+          emitCliOutcome (formatMutationCheckOutcome report)

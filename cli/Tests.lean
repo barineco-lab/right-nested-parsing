@@ -190,12 +190,17 @@ def main : IO UInt32 := do
       assertTrue "markdown trace non-empty" (!t2.isEmpty)
   | _, _ => throw (IO.userError "trace generation failed")
 
-  for prof in [stdPrec, gleamFn, rustFn, mdCommon] do
-    match runMutationCheck prof with
-    | .object fields =>
-        let allOk := fields.any (fun (k, v) => k == "allDetected" && v == .bool true)
-        assertTrue s!"100% mutations detected for {prof.identity}" allOk
-    | _ => throw (IO.userError "invalid mutation check JSON")
+  for prof in [blockProf, stdPrec, gleamFn, rustFn, mdCommon] do
+    let report := runMutationCheck prof
+    assertTrue s!"100% mutations detected for {prof.identity}" report.allDetected
+    assertTrue s!"detected equals total for {prof.identity}"
+      (report.detectedMutations == report.totalMutations && report.totalMutations > 0)
+    assertTrue s!"mutationCheckExitCode = 0 for {prof.identity}"
+      (mutationCheckExitCode report == 0)
+    let outcome := formatMutationCheckOutcome report
+    assertTrue s!"mutate-check exits 0 for {prof.identity}" (outcome.exitCode == 0)
+    assertTrue s!"mutate-check emits JSON report for {prof.identity}" outcome.stdout.isSome
+    assertTrue s!"mutate-check has no stderr for {prof.identity}" outcome.stderr.isNone
 
   let propProfile := "profile \"bad\" key=\"val\" {\n  revision \"0.1.0\"\n}\n".toUTF8
   match loadProfileBytes propProfile with
@@ -340,5 +345,63 @@ def main : IO UInt32 := do
       assertTrue "japanese trace contains **太字**" (containsSubstr tr jpSrc)
   | e1, e2 => throw (IO.userError s!"japanese markdown failed: {describeExcept e1} / {describeExcept e2}")
 
-  IO.println "all 27 declarative profile, trace, comparison, markdown, and mutation CLI tests passed"
+  let undetectedMutProfile := (
+    "profile \"undetected.mutation\" {\n" ++
+    "  revision \"0.1.0\"\n" ++
+    "  tokens {\n" ++
+    "    byte-range \"digit\" \"0\" \"9\"\n" ++
+    "    literal \"plus\" \"+\"\n" ++
+    "  }\n" ++
+    "  layers {\n" ++
+    "    layer \"term\" {\n" ++
+    "      rule {\n" ++
+    "        alt {\n" ++
+    "          token \"tokens#digit\"\n" ++
+    "        }\n" ++
+    "      }\n" ++
+    "    }\n" ++
+    "    layer \"add\" {\n" ++
+    "      produced \"layers#term\"\n" ++
+    "      rule {\n" ++
+    "        alt {\n" ++
+    "          ref \"layers#term\"\n" ++
+    "        }\n" ++
+    "        alt {\n" ++
+    "          seq \"layers#add\" \"tokens#plus\" \"layers#term\"\n" ++
+    "        }\n" ++
+    "      }\n" ++
+    "      fold \"left\" \"add\" \"+\"\n" ++
+    "    }\n" ++
+    "  }\n" ++
+    "}\n").toUTF8
+  match loadProfileBytes undetectedMutProfile with
+  | .error e => throw (IO.userError s!"undetected mutation profile load failed: {reprStr e}")
+  | .ok undetectedProf =>
+      let report := runMutationCheck undetectedProf
+      assertTrue "undetected mutation profile sets allDetected = false" (!report.allDetected)
+      assertTrue "undetected mutation profile has missed cases"
+        (report.detectedMutations < report.totalMutations)
+      assertTrue "mutationCheckExitCode returns 1 when allDetected = false"
+        (mutationCheckExitCode report == 1)
+      let outcome := formatMutationCheckOutcome report
+      assertTrue "mutate-check exits 1 on undetected mutations" (outcome.exitCode == 1)
+      assertTrue "mutate-check emits JSON report on exit 1" outcome.stdout.isSome
+      assertTrue "mutate-check has no stderr on undetected mutations" outcome.stderr.isNone
+
+  let partialReport : MutationCheckReport := {
+    profile := "synthetic.partial"
+    totalMutations := 2
+    detectedMutations := 1
+    allDetected := false
+    cases := [
+      { mutation := "case-detected", detected := true, detail := "detected" },
+      { mutation := "case-missed", detected := false, detail := "missed" }
+    ]
+  }
+  let partialOutcome := formatMutationCheckOutcome partialReport
+  assertTrue "partial mutation report exits 1" (partialOutcome.exitCode == 1)
+  assertTrue "partial mutation report emits JSON" partialOutcome.stdout.isSome
+  assertTrue "partial mutation report has no stderr" partialOutcome.stderr.isNone
+
+  IO.println "all 29 declarative profile, trace, comparison, markdown, and mutation CLI tests passed"
   return 0

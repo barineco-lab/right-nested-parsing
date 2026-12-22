@@ -2159,7 +2159,27 @@ private def synthesizeSampleFromSteps (profile : ValidatedProfile) :
             | none => (.parenGroup, "(" ++ innerText ++ ")")
       headPiece :: synthesizeSampleFromSteps profile fuel rest
 
-def runMutationCheck (profile : ValidatedProfile) : NecoLean.Json.Value :=
+structure MutationCaseResult where
+  mutation : String
+  detected : Bool
+  detail : String
+  deriving Repr, BEq
+
+structure MutationCheckReport where
+  profile : String
+  totalMutations : Nat
+  detectedMutations : Nat
+  allDetected : Bool
+  cases : List MutationCaseResult
+  deriving Repr, BEq
+
+structure CliOutcome where
+  exitCode : UInt32
+  stdout : Option String
+  stderr : Option String
+  deriving Repr, BEq
+
+def runMutationCheck (profile : ValidatedProfile) : MutationCheckReport :=
   let emptySigCase : String × Bool × String :=
     let badSig : ExternalParserSignature :=
       match profile.signature with
@@ -2338,21 +2358,40 @@ def runMutationCheck (profile : ValidatedProfile) : NecoLean.Json.Value :=
                   [("form-semantic-role-mutation", roleDetected,
                     s!"mutated semantic role placement on '{sampleStr}'")]
         opCases ++ precCases ++ roleCases
-  let allCases := specificCases ++ cycleCases ++ [emptySigCase]
-  let total := allCases.length
-  let detected := (allCases.filter (fun (_, ok, _) => ok)).length
+  let rawCases := specificCases ++ cycleCases ++ [emptySigCase]
+  let cases : List MutationCaseResult := rawCases.map fun (name, ok, detail) =>
+    { mutation := name, detected := ok, detail }
+  let total := cases.length
+  let detected := (cases.filter MutationCaseResult.detected).length
+  { profile := profile.identity
+    totalMutations := total
+    detectedMutations := detected
+    allDetected := detected == total && total > 0
+    cases }
+
+def mutationCheckReportToJson (report : MutationCheckReport) : NecoLean.Json.Value :=
   .object [
-    ("profile", .string profile.identity),
-    ("totalMutations", natJson total),
-    ("detectedMutations", natJson detected),
-    ("allDetected", .bool (detected == total && total > 0)),
-    ("cases", .array (allCases.map fun (name, ok, detail) =>
+    ("profile", .string report.profile),
+    ("totalMutations", natJson report.totalMutations),
+    ("detectedMutations", natJson report.detectedMutations),
+    ("allDetected", .bool report.allDetected),
+    ("cases", .array (report.cases.map fun c =>
       .object [
-        ("mutation", .string name),
-        ("detected", .bool ok),
-        ("detail", .string detail)
+        ("mutation", .string c.mutation),
+        ("detected", .bool c.detected),
+        ("detail", .string c.detail)
       ]))
   ]
+
+def mutationCheckExitCode (report : MutationCheckReport) : UInt32 :=
+  if report.allDetected then 0 else 1
+
+def formatMutationCheckOutcome (report : MutationCheckReport) : CliOutcome :=
+  match NecoLean.Json.encodeText (mutationCheckReportToJson report) with
+  | .ok text =>
+      { exitCode := mutationCheckExitCode report, stdout := some text, stderr := none }
+  | .error err =>
+      { exitCode := 1, stdout := none, stderr := some s!"json encode error: {reprStr err}" }
 
 def formatSystemFailure : NecoLean.System.Failure → String
   | .file path msg => s!"{path}: {msg}"
